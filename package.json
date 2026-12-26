@@ -1,0 +1,17 @@
+{
+  "name": "vegaplay-tizenbrew",
+  "version": "1.0.0",
+  "description": "TizenBrew module for VegaPlay with TV remote D-pad and media controls",
+  "packageType": "mods",
+  "appName": "VegaPlay",
+  "websiteURL": "https://vegaplay.im/",
+  "main": "dist/index.js",
+  "keys": [
+    "MediaPlayPause",
+    "MediaPlay",
+    "MediaPause",
+    "MediaRewind",
+    "MediaFastForward",
+    "ColorF0Red"
+  ]
+}
