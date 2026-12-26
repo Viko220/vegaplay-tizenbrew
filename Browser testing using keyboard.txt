@@ -1,3 +1,11 @@
+// ==UserScript==
+// @name     VegaPlay TV test
+// @match    https://vegaplay.im/*
+// @require  https://raw.githubusercontent.com/Viko220/vegaplay-tizenbrew/main/dist/index.js
+// @grant    none
+// @noframes
+// ==/UserScript==
+
 const map = {b:406, r:403, g:404, y:405, i:457, c:10221,
   p:10252, k:415, l:19, s:413, j:412, f:417, u:427, d:428};
 document.addEventListener('keydown', e => {
