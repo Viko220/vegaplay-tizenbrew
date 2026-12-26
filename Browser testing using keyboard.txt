@@ -1,0 +1,9 @@
+const map = {b:406, r:403, g:404, y:405, i:457, c:10221,
+  p:10252, k:415, l:19, s:413, j:412, f:417, u:427, d:428};
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (/INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  const code = map[e.key.toLowerCase()];
+  if (code) document.dispatchEvent(
+    new KeyboardEvent('keydown', {keyCode: code, bubbles: true}));
+}, true);
