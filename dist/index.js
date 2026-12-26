@@ -579,4 +579,247 @@
     for (var i = 0; i < frames.length; i++) {
       var r = frames[i].getBoundingClientRect();
       var area = r.width * r.height;
-      if (r.width >= 280 && r.height >= 160 && area 
+      if (r.width >= 280 && r.height >= 160 && area > maxArea) {       
+          maxArea = area;
+        best = frames[i];
+      }
+    }
+    return best;
+  }
+
+  function isFullscreen() {
+    return !!(document.fullscreenElement || document.webkitFullscreenElement);
+  }
+
+  function requestElFullscreen(el) {
+    if (!el) return false;
+    if (el.requestFullscreen) { el.requestFullscreen(); return true; }
+    if (el.webkitRequestFullscreen) { el.webkitRequestFullscreen(); return true; }
+    if (el.webkitEnterFullscreen) { el.webkitEnterFullscreen(); return true; }
+    return false;
+  }
+
+  function toggleFullscreen() {
+    if (isFullscreen()) {
+      if (document.exitFullscreen) document.exitFullscreen();
+      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+      showToast('Exited fullscreen');
+      return;
+    }
+    var target = getActiveVideo() || getActivePlayerIframe();
+    if (target && requestElFullscreen(target)) {
+      showToast('Fullscreen');
+    } else {
+      showToast('No video player found');
+    }
+  }
+
+  function togglePlayPause(video) {
+    if (!video) return;
+    if (video.paused) {
+      video.play();
+      showToast('Play');
+    } else {
+      video.pause();
+      showToast('Paused');
+    }
+  }
+
+  function seekVideo(video, delta) {
+    if (!video) return;
+    var next = Math.max(0, video.currentTime + delta);
+    if (video.duration && !isNaN(video.duration)) {
+      next = Math.min(video.duration, next);
+    }
+    video.currentTime = next;
+    showToast((delta > 0 ? 'Forward +' : 'Rewind ') + delta + 's');
+  }
+
+  function cycleSubtitles(video) {
+    if (!video || !video.textTracks || !video.textTracks.length) {
+      showToast('No subtitles available');
+      return;
+    }
+    var tracks = video.textTracks;
+    var activeIdx = -1;
+    for (var i = 0; i < tracks.length; i++) {
+      if (tracks[i].mode === 'showing') activeIdx = i;
+      tracks[i].mode = 'disabled';
+    }
+    var nextIdx = activeIdx + 1;
+    if (nextIdx < tracks.length) {
+      tracks[nextIdx].mode = 'showing';
+      showToast('Subtitles: ' + (tracks[nextIdx].label || tracks[nextIdx].language || ('Track ' + (nextIdx + 1))));
+    } else {
+      showToast('Subtitles: OFF');
+    }
+  }
+
+  function onFullscreenChange() {
+    if (isFullscreen()) {
+      if (barEl) barEl.classList.add('tb-hidden');
+      if (document.body) document.body.classList.remove('tb-bar-active');
+    } else if (!barHidden) {
+      setBarVisibility(true);
+    }
+  }
+
+  document.addEventListener('fullscreenchange', onFullscreenChange);
+  document.addEventListener('webkitfullscreenchange', onFullscreenChange);
+
+  // 6. Main Samsung TV Remote Handler
+  document.addEventListener('keydown', function (e) {
+    var code = e.keyCode;
+    var activeTag = document.activeElement ? document.activeElement.tagName : '';
+    var inInput = (activeTag === 'INPUT' || activeTag === 'TEXTAREA');
+    var video = getActiveVideo();
+
+    // Back / Return (Samsung Tizen = 10009, Desktop Escape = 27)
+    if (code === 10009 || code === 27) {
+      if (helpVisible) {
+        e.preventDefault();
+        setHelpVisibility(false);
+        return;
+      }
+      if (cursorMode) {
+        e.preventDefault();
+        setCursorMode(false);
+        return;
+      }
+      if (isFullscreen()) {
+        e.preventDefault();
+        toggleFullscreen();
+        return;
+      }
+      if (inInput) {
+        e.preventDefault();
+        document.activeElement.blur();
+        return;
+      }
+      var isHomePage = (location.pathname === '/' && !location.search && !location.hash);
+      if (!isHomePage && window.history.length > 1) {
+        e.preventDefault();
+        window.history.back();
+      }
+      return;
+    }
+
+    // Allow TV keyboard typing when inside an input field
+    if (inInput && code !== 38 && code !== 40) return;
+
+    // Color & Utility Shortcut Keys
+    if (code === 406) { e.preventDefault(); setCursorMode(!cursorMode); return; } // Blue: Cursor Mode
+    if (code === 403) { e.preventDefault(); toggleFullscreen(); return; } // Red: Fullscreen
+    if (code === 404 || code === 10225) { e.preventDefault(); jumpToSearch(); return; } // Green / Search
+    if (code === 405 || code === 457) { // Yellow / Info: Toggle TV Bar
+      e.preventDefault();
+      setBarVisibility(barHidden);
+      showToast(barHidden ? 'TV Bar hidden' : 'TV Bar shown');
+      return;
+    }
+    if (code === 10221) { e.preventDefault(); cycleSubtitles(video); return; } // Caption
+
+    // Media Playback Keys
+    if (code === 10252) { e.preventDefault(); togglePlayPause(video); return; }
+    if (code === 415 && video) { e.preventDefault(); video.play(); showToast('Play'); return; }
+    if (code === 19 && video) { e.preventDefault(); video.pause(); showToast('Paused'); return; }
+    if (code === 413 && video) {
+      e.preventDefault();
+      video.pause();
+      if (isFullscreen()) toggleFullscreen();
+      showToast('Stopped');
+      return;
+    }
+    if (code === 412 && video) { e.preventDefault(); seekVideo(video, -10); return; }
+    if (code === 417 && video) { e.preventDefault(); seekVideo(video, 10); return; }
+
+    // Channel Up / Down: Fast Scroll (or +/-30s in fullscreen video)
+    if (code === 427) {
+      e.preventDefault();
+      if (isFullscreen() && video) { seekVideo(video, 30); return; }
+      window.scrollBy(0, -Math.round(window.innerHeight * 0.7));
+      if (!cursorMode) setTimeout(focusNearestToCenter, 150);
+      return;
+    }
+    if (code === 428) {
+      e.preventDefault();
+      if (isFullscreen() && video) { seekVideo(video, -30); return; }
+      window.scrollBy(0, Math.round(window.innerHeight * 0.7));
+      if (!cursorMode) setTimeout(focusNearestToCenter, 150);
+      return;
+    }
+
+    // Virtual Mouse Cursor Mode Navigation
+    if (cursorMode) {
+      if (code === 37 || code === 38 || code === 39 || code === 40) {
+        e.preventDefault();
+        var now = Date.now();
+        if (now - lastCursorKeyTime < 180) {
+          cursorSpeed = Math.min(48, cursorSpeed + 6);
+        } else {
+          cursorSpeed = 20;
+        }
+        lastCursorKeyTime = now;
+
+        if (code === 37) cursorX = Math.max(4, cursorX - cursorSpeed);
+        if (code === 39) cursorX = Math.min(window.innerWidth - 4, cursorX + cursorSpeed);
+        if (code === 38) {
+          cursorY = Math.max(4, cursorY - cursorSpeed);
+          if (cursorY < 60) window.scrollBy(0, -140);
+        }
+        if (code === 40) {
+          cursorY = Math.min(window.innerHeight - 4, cursorY + cursorSpeed);
+          if (cursorY > window.innerHeight - 60) window.scrollBy(0, 140);
+        }
+        updateCursorPosition();
+        return;
+      }
+      if (code === 13) {
+        e.preventDefault();
+        clickAtCursor();
+        return;
+      }
+    }
+
+    // Fullscreen Video D-Pad Controls
+    if (isFullscreen() && video) {
+      if (code === 13) { e.preventDefault(); togglePlayPause(video); return; }
+      if (code === 37) { e.preventDefault(); seekVideo(video, -10); return; }
+      if (code === 39) { e.preventDefault(); seekVideo(video, 10); return; }
+    }
+
+    // Standard D-Pad Spatial Navigation
+    if (code === 37) { e.preventDefault(); moveFocus('left'); return; }
+    if (code === 38) { e.preventDefault(); if (inInput) document.activeElement.blur(); moveFocus('up'); return; }
+    if (code === 39) { e.preventDefault(); moveFocus('right'); return; }
+    if (code === 40) { e.preventDefault(); if (inInput) document.activeElement.blur(); moveFocus('down'); return; }
+
+    // OK / Enter button
+    if (code === 13 && currentFocus) {
+      e.preventDefault();
+      if (currentFocus.tagName === 'INPUT' || currentFocus.tagName === 'TEXTAREA') {
+        currentFocus.focus();
+        currentFocus.click();
+      } else {
+        currentFocus.click();
+      }
+    }
+  }, true);
+
+  // 7. Boot safely whether injected before or after page load
+  function boot() {
+    createOverlayUI();
+    setTimeout(initFocus, 400);
+    setTimeout(initFocus, 1600);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot);
+    window.addEventListener('load', function () {
+      createOverlayUI();
+      setTimeout(initFocus, 500);
+    });
+  } else {
+    boot();
+  }
+})();
